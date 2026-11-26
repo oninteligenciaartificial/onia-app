@@ -355,16 +355,26 @@ const Montaje = ({ d, elegida, setElegida, pedir }) => {
 
 const PANTALLAS = [['fabricas', 'Fábricas', Fabricas], ['montaje', 'Montaje', Montaje]]
 
-// La hoja de estilo del panel web, pedida al servidor una vez por carga del complemento.
+// La hoja de estilo del panel web, pedida al servidor. Si falla (un servidor viejo sin /estilo, la conexión caída), se
+// vuelve a pedir con cada actualización de los datos hasta que llegue.
 let estilo = null
+let conEstilo = false
+let pidiendo = false
 const ponerEstilo = () => {
-  if (estilo) return
-  estilo = document.createElement('style')
-  estilo.dataset.onia = 'estilo'
-  document.head.appendChild(estilo)
-  api('/estilo').then((r) => { if (estilo) estilo.textContent = r.css.replace(/@font-face[^}]*}/g, '') + AJUSTES }).catch(() => { estilo.textContent = AJUSTES })
+  if (conEstilo || pidiendo) return
+  if (!estilo) {
+    estilo = document.createElement('style')
+    estilo.dataset.onia = 'estilo'
+    estilo.textContent = AJUSTES
+    document.head.appendChild(estilo)
+  }
+  pidiendo = true
+  api('/estilo')
+    .then((r) => { if (estilo) { estilo.textContent = r.css.replace(/@font-face[^}]*}/g, '') + AJUSTES; conEstilo = true } })
+    .catch(() => {})
+    .finally(() => { pidiendo = false })
 }
-const quitarEstilo = () => { if (estilo) estilo.remove(); estilo = null }
+const quitarEstilo = () => { if (estilo) estilo.remove(); estilo = null; conEstilo = false }
 
 function Pagina () {
   const [d, setD] = useState(null)
@@ -376,7 +386,7 @@ function Pagina () {
   useEffect(ponerEstilo, [])
   const pedir = useCallback(() => {
     if (document.hidden) return
-    api('/estado').then((r) => { setD(r); setError(null) }).catch((e) => setError(mensaje(e)))
+    api('/estado').then((r) => { setD(r); setError(null); ponerEstilo() }).catch((e) => setError(mensaje(e)))
   }, [])
   useEffect(() => {
     pedir()
